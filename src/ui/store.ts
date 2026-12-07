@@ -24,6 +24,9 @@ import { money } from '../format';
 import { localDay } from './day';
 
 export type Tab = 'floor' | 'jobs' | 'shop';
+/** How the room is drawn. 3D is a trial; the choice is remembered on this device. */
+export type RoomViewMode = '2d' | '3d';
+const VIEW_KEY = 'layerup.view';
 export interface Toast {
   id: number;
   text: string;
@@ -47,6 +50,13 @@ function getStorage(): StorageLike {
 }
 const storage = getStorage();
 
+function initialView(): RoomViewMode {
+  const fromUrl = new URLSearchParams(window.location.search).get('view');
+  if (fromUrl === '2d' || fromUrl === '3d') return fromUrl;
+  const saved = storage.getItem(VIEW_KEY);
+  return saved === '2d' ? '2d' : '3d';
+}
+
 interface UiState {
   game: GameState;
   tab: Tab;
@@ -60,7 +70,9 @@ interface UiState {
   /** Queue of visual effects for the room scene (coins etc.). Not game state. */
   effects: SceneEffect[];
   adBusy: boolean;
+  view: RoomViewMode;
 
+  setView: (view: RoomViewMode) => void;
   setTab: (tab: Tab) => void;
   dismissAway: () => void;
   advance: (nowMs: number) => void;
@@ -98,7 +110,12 @@ export const useStore = create<UiState>()((set, get) => ({
   selectedPrinterId: null,
   effects: [],
   adBusy: false,
+  view: initialView(),
 
+  setView: (view) => {
+    storage.setItem(VIEW_KEY, view);
+    set({ view });
+  },
   setTab: (tab) => set({ tab, selectedJobId: null, selectedPrinterId: null }),
   dismissAway: () => set({ away: null }),
 

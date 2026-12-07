@@ -1,3 +1,31 @@
+## 3D room trial — 2026-12-07
+Status: done (trial — Riaan to choose 2D or 3D)
+
+Built:
+- A **3D version of the bedroom** (Three.js), drawn entirely in code. It's a tilted "dollhouse" view with the back and left walls and wooden floorboards. The room has:
+  - a bed, a nightstand lamp that switches on at night, a rug and a plant;
+  - a window with the real sky (sun, moon, stars) and a wall clock showing the real time;
+  - soft shadows.
+- The **3D printer** has every state:
+  - The head sweeps, the bed slides and the spool turns.
+  - The part grows from the bottom with a bright layer line.
+  - Done: green glow and bounce.
+  - Failed: a spaghetti tangle in the job's colour, with smoke.
+  - Worn: it shakes, with an amber light.
+  - A pulsing ring shows when a selected job can go on it.
+- Gold 3D coins burst out on collect, along with "+$". A new printer arrives in a cardboard box that wobbles and opens with confetti. A new desk drops in.
+- A **2D / 3D button** in the room's top-right corner switches views and is remembered. 3D is the default for now. Each view only loads when picked.
+- Bubbles and desk prices are sharp HTML labels over the 3D scene.
+
+Sim results: unchanged (nothing about the game rules changed).
+
+Test on phone:
+- Open https://vexil3dlabs.github.io/layer-up/. It starts in 3D. Tap **2D** in the top-right corner of the room to compare, and **3D** to go back.
+- Things to check: Is the printer big enough to enjoy watching? Does it feel smooth (no stutter)? Does the phone get warm or the battery drain fast?
+
+Needs Riaan:
+- Pick 2D or 3D (or "3D, but…") in `FEEDBACK.md`. If 3D wins, the 2D code is removed and later rooms are built in 3D.
+
 ## Milestone 1 — Vertical slice: the bedroom — 2026-12-07
 Status: done
 

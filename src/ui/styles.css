@@ -752,3 +752,121 @@ button {
     animation: none;
   }
 }
+
+/* ---------- 3D room (trial): labels drawn in HTML over the canvas ---------- */
+.room3d-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bubble3d,
+.pill3d {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1;
+  border-radius: 999px;
+  padding: 6px 11px;
+  will-change: transform;
+}
+.bubble3d::after,
+.pill3d::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-bottom: 0;
+  border-top-color: inherit;
+}
+.bubble3d {
+  background: #1b2029;
+  color: #fff;
+  border-top-color: #1b2029;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.bubble3d.idle {
+  background: rgba(42, 48, 66, 0.85);
+  border-top-color: rgba(42, 48, 66, 0.85);
+  color: #b9c1d1;
+}
+.bubble3d.done {
+  background: var(--accent);
+  border-top-color: var(--accent);
+  color: var(--accent-ink);
+  font-size: 18px;
+}
+.bubble3d.failed {
+  background: var(--danger);
+  border-top-color: var(--danger);
+}
+.bubble3d.wrench {
+  background: var(--warn);
+  border-top-color: var(--warn);
+  color: #2b1c00;
+}
+.pill3d {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  min-height: 34px;
+  padding: 8px 14px;
+  font-family: inherit;
+  background: var(--accent);
+  border-top-color: var(--accent);
+  color: #10141c;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.pill3d.ghost {
+  background: var(--warn);
+  border-top-color: var(--warn);
+}
+.pill3d::before {
+  /* bigger invisible tap area (44 px) */
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.float3d {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffd84d;
+  text-shadow: 0 2px 0 #7a5200, 0 0 8px rgba(0, 0, 0, 0.5);
+  animation: float-up 1.2s ease-out forwards;
+  white-space: nowrap;
+}
+@keyframes float-up {
+  from {
+    opacity: 1;
+    margin-top: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    margin-top: -70px;
+  }
+}
+.view-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(16, 20, 28, 0.6);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
