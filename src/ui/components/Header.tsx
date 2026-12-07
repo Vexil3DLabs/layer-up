@@ -1,5 +1,5 @@
-import { MATERIALS, MATERIAL_IDS, tierDef } from '../../data';
-import { kg, money } from '../format';
+import { MATERIALS, MATERIAL_IDS, ROOMS } from '../../data';
+import { kg, money } from '../../format';
 import { useStore } from '../store';
 
 function Stars({ value }: { value: number }) {
@@ -16,12 +16,12 @@ function Stars({ value }: { value: number }) {
 
 export function Header() {
   const game = useStore((s) => s.game);
-  const tier = tierDef(game.tier);
+  const lowFilament = MATERIAL_IDS.some((id) => game.filamentKg[id] < 0.15);
   return (
     <header className="header">
       <div className="header-top">
         <div>
-          <div className="muted small">{tier.name}</div>
+          <div className="muted small">{ROOMS[game.roomId].name}</div>
           <div className={game.cash < 0 ? 'cash negative' : 'cash'}>{money(game.cash)}</div>
         </div>
         <div className="header-right">
@@ -29,14 +29,15 @@ export function Header() {
             <Stars value={game.reputation} />
             <span className="small">{game.reputation.toFixed(1)}★</span>
           </div>
-          <div className="small muted">
+          <div className={lowFilament ? 'small blocked' : 'small muted'}>
             {MATERIAL_IDS.map((id) => `${MATERIALS[id].name} ${kg(game.filamentKg[id])}`).join(' · ')}
+            {lowFilament ? ' — low!' : ''}
           </div>
         </div>
       </div>
       {game.cash < 0 && (
         <div className="banner bad" role="alert">
-          Cash is negative — no purchases until you earn it back. Collect finished prints!
+          Cash is negative — no purchases until you earn it back.
         </div>
       )}
     </header>

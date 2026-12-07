@@ -1,3 +1,4 @@
+import { JOB_TYPES, MATERIALS, ROOMS, STARTING_ROOM } from '../data';
 import { catchUp, createInitialState, type AwaySummary, type GameState } from '../engine';
 import { migrate, SAVE_VERSION, type SaveFile } from './migrations';
 
@@ -20,6 +21,29 @@ export function serialize(game: GameState, nowMs: number): string {
   return JSON.stringify(file);
 }
 
+/**
+ * Fill in fields that early builds did not save yet (the first text-only build had no desks, ad counters
+ * or job colours), so those saves keep working. A no-op on current saves.
+ */
+function fillDefaults(g: GameState): GameState {
+  const room = ROOMS[g.roomId] ?? ROOMS[STARTING_ROOM];
+  g.roomId ??= room.id;
+  g.tier ??= room.tier;
+  g.slots ??= Math.max(room.slotsStart, g.printers.length);
+  g.adUses ??= {};
+  g.stats.spentSlots ??= 0;
+  g.stats.adBonus ??= 0;
+  g.stats.adRetries ??= 0;
+  const defaultColour = MATERIALS.pla.colours[0]!.id;
+  for (const job of g.board) job.colourId ??= defaultColour;
+  for (const p of g.printers) {
+    if (!p.print) continue;
+    p.print.job.colourId ??= defaultColour;
+    p.print.filamentUsed ??= JOB_TYPES[p.print.job.typeId].kg;
+  }
+  return g;
+}
+
 /** Parse + migrate + sanity-check a raw save string. Returns null if unusable. */
 export function parseSave(raw: string | null): { game: GameState; savedAt: number } | null {
   if (!raw) return null;
@@ -31,7 +55,7 @@ export function parseSave(raw: string | null): { game: GameState; savedAt: numbe
     const g = migrated.game as unknown as GameState;
     if (!Array.isArray(g.printers) || !Array.isArray(g.board) || typeof g.cash !== 'number') return null;
     const savedAt = typeof migrated.savedAt === 'number' ? migrated.savedAt : 0;
-    return { game: g, savedAt };
+    return { game: fillDefaults(g), savedAt };
   } catch {
     return null;
   }

@@ -5,4 +5,6 @@ export * from './materials';
 export * from './brands';
 export * from './printers';
 export * from './jobs';
-export * from './tiers';
+export * from './rooms';
+export * from './ads';
+export * from './iap';

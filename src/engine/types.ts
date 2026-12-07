@@ -1,4 +1,4 @@
-import type { JobTypeId, MaterialId, PrinterModelId } from '../data';
+import type { JobTypeId, MaterialId, PrinterModelId, RoomId } from '../data';
 
 export type PrinterStatus = 'idle' | 'printing' | 'done' | 'failed';
 export type FailReason = 'random' | 'breakdown';
@@ -8,6 +8,8 @@ export interface BoardJob {
   id: number;
   typeId: JobTypeId;
   customer: string;
+  /** Filament colour the customer wants (id from the material's colour list). */
+  colourId: string;
   /** Final payout, already including reputation and variance. */
   payout: number;
   /** Game clock (seconds) at which this job leaves the board. */
@@ -25,6 +27,8 @@ export interface PrintState {
   failAt: number | null;
   failReason: FailReason | null;
   attempts: number;
+  /** Filament (kg) taken from stock for this attempt. 0 for a free (ad) retry. */
+  filamentUsed: number;
 }
 
 export interface PrinterState {
@@ -58,7 +62,18 @@ export interface Stats {
   spentPrinters: number;
   spentService: number;
   spentElectricity: number;
+  spentSlots: number;
+  /** Extra cash granted by rewarded ads (offline doubling). */
+  adBonus: number;
+  /** Free retries granted by rewarded ads. */
+  adRetries: number;
   byJob: Record<string, JobTypeStats>;
+}
+
+/** Rewarded-ad uses per placement for the current local day. */
+export interface AdUse {
+  day: number;
+  count: number;
 }
 
 export interface GameState {
@@ -67,7 +82,10 @@ export interface GameState {
   /** Seeded RNG state (mulberry32). */
   rng: number;
   nextId: number;
+  roomId: RoomId;
   tier: number;
+  /** Printer slots (desks) owned in this room. */
+  slots: number;
   cash: number;
   /** 0–5 stars (fractional). */
   reputation: number;
@@ -76,6 +94,7 @@ export interface GameState {
   board: BoardJob[];
   /** Seconds until the next board job may appear. */
   spawnTimer: number;
+  adUses: Record<string, AdUse>;
   stats: Stats;
 }
 

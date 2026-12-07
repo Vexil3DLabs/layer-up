@@ -21,8 +21,14 @@
 }
 
 html,
+body,
+#root {
+  height: 100%;
+}
+html,
 body {
   margin: 0;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -36,20 +42,187 @@ button {
   color: inherit;
 }
 
+/* Full-height column: header → room scene → job drawer → tab bar. Only screens scroll. */
 .app {
   max-width: 520px;
   margin: 0 auto;
-  min-height: 100dvh;
-  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 8px);
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.floor {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.floor[hidden] {
+  display: none;
+}
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* ---------- Room scene ---------- */
+.room {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 200px;
+  overflow: hidden;
+  background: #1d2230;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.room canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.room-fallback {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- Job drawer (Floor) ---------- */
+.drawer {
+  flex: none;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 8px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 44px;
+}
+.coach {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.chips {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 0 12px 2px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chips-empty {
+  margin: 12px 0;
+}
+.chip {
+  flex: 0 0 148px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  min-height: 104px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+}
+.chip:active {
+  transform: scale(0.97);
+}
+.chip.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.25);
+}
+.chip[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.chip-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.chip-name {
+  font-weight: 700;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-pay {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.chip-meta,
+.chip-expiry {
+  font-size: 14px;
+  color: var(--muted);
+}
+.chip-expiry.urgent {
+  color: var(--warn);
+  font-weight: 700;
+}
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+}
+.swatch.big {
+  width: 22px;
+  height: 22px;
+}
+.goal-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 12px;
+}
+.goal-bar {
+  display: block;
+  height: 6px;
+}
+.goal-bar .fill {
+  display: block;
 }
 
 /* ---------- Header ---------- */
 .header {
-  position: sticky;
-  top: 0;
+  flex: none;
   z-index: 5;
   background: var(--bg);
-  padding: calc(10px + var(--safe-top)) 16px 10px;
+  padding: calc(8px + var(--safe-top)) 16px 8px;
   border-bottom: 1px solid var(--border);
 }
 .header-top {
@@ -323,7 +496,9 @@ button {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 16px);
+  top: calc(var(--safe-top) + 84px);
+  text-align: center;
+  width: max-content;
   transform: translateX(-50%);
   max-width: min(480px, calc(100vw - 32px));
   padding: 12px 18px;
@@ -355,14 +530,9 @@ button {
 
 /* ---------- Tab bar ---------- */
 .tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  flex: none;
   z-index: 10;
   display: flex;
-  max-width: 520px;
-  margin: 0 auto;
   height: calc(var(--tabbar-h) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   background: var(--surface);
@@ -411,4 +581,174 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* ---------- Buttons (extras) ---------- */
+.btn.slim {
+  min-height: 44px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.btn.close {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  font-size: 20px;
+}
+.btn-sub {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.job-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.left {
+  text-align: left;
+}
+.ink-muted {
+  opacity: 0.7;
+  font-weight: 600;
+}
+
+/* ---------- Printer bottom sheet ---------- */
+.sheet-backdrop,
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(5, 8, 12, 0.55);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  animation: fade 0.15s ease-out;
+}
+.sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 80dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  padding: 8px 16px calc(16px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: slide-up 0.2s ease-out;
+}
+.sheet-grip {
+  align-self: center;
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+}
+.sheet .row.between {
+  align-items: center;
+}
+.sheet .row.between > div:first-child {
+  flex: 1;
+}
+
+/* ---------- Offline summary ---------- */
+.modal-backdrop {
+  justify-content: center;
+  padding: 16px;
+  z-index: 35;
+}
+.modal {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  animation: pop-in 0.25s ease-out;
+}
+.modal h2 {
+  margin: 0;
+  font-size: 24px;
+}
+.modal p {
+  margin: 0;
+}
+.modal-emoji {
+  font-size: 40px;
+}
+.away-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.away-payout {
+  font-size: 40px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Fake rewarded ad ---------- */
+.ad-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ad-box {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ad-title {
+  font-size: 22px;
+  font-weight: 800;
+}
+.ad-count {
+  font-size: 64px;
+  font-weight: 800;
+  color: var(--warn);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0.5;
+  }
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .modal,
+  .sheet-backdrop,
+  .modal-backdrop {
+    animation: none;
+  }
 }

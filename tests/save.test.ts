@@ -8,7 +8,7 @@ import {
   type BoardJob,
   type GameState,
 } from '../src/engine';
-import { JOB_TYPES, PRINTERS } from '../src/data';
+import { JOB_TYPES, PRINTERS, TIME } from '../src/data';
 import {
   loadGame,
   parseSave,
@@ -38,6 +38,7 @@ function startOrganiser(state: GameState): void {
     id: state.nextId++,
     typeId: 'organiser',
     customer: 'Test',
+    colourId: 'mint',
     payout: 22,
     expiresAt: state.clock + 1e6,
   };
@@ -125,17 +126,69 @@ describe('offline catch-up', () => {
     expect(printSeconds(JOB_TYPES.organiser, PRINTERS.nib)).toBeCloseTo(18);
   });
 
-  it('caps offline time at 24 hours and handles a clock set in the past', () => {
+  it('caps offline time at 2 hours and handles a clock set in the past', () => {
     const s = createInitialState(3);
     const away = catchUp(s, 10 * 24 * 3600);
-    expect(away.seconds).toBe(24 * 3600);
-    expect(catchUp(s, -50).seconds).toBe(0);
+    expect(away.seconds).toBe(TIME.OFFLINE_CAP_SECONDS);
+    expect(TIME.OFFLINE_CAP_SECONDS).toBe(2 * 3600);
+    expect(away.capped).toBe(true);
+    expect(away.realSeconds).toBe(10 * 24 * 3600);
+    const back = catchUp(s, -50);
+    expect(back.seconds).toBe(0);
+    expect(back.capped).toBe(false);
   });
 
-  it('a 24 h gap catches up quickly', () => {
+  it('summarises what finished while away, with the payout waiting', () => {
+    const s = createInitialState(3);
+    startOrganiser(s);
+    const payout = s.printers[0]!.print!.job.payout;
+    const away = catchUp(s, 300);
+    expect(away.finished).toBe(1);
+    expect(away.failed).toBe(0);
+    expect(away.jobs).toEqual([{ typeId: 'organiser', payout }]);
+    expect(away.payout).toBeCloseTo(payout);
+    // Nothing was paid yet: the player collects from the summary.
+    expect(s.cash).toBeLessThan(260);
+    expect(s.printers[0]!.status).toBe('done');
+  });
+
+  it('counts a print that failed while away', () => {
+    const s = createInitialState(3);
+    startOrganiser(s);
+    s.printers[0]!.print!.failAt = 3;
+    const away = catchUp(s, 300);
+    expect(away.failed).toBe(1);
+    expect(away.finished).toBe(0);
+    expect(away.payout).toBe(0);
+  });
+
+  it('a long tick (24 h) is still fast', () => {
     const s = createInitialState(3);
     const t0 = performance.now();
-    catchUp(s, 24 * 3600);
+    tick(s, 24 * 3600);
     expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe('older saves', () => {
+  it('fills in desks, ad counters and job colours that the first build did not save', () => {
+    const s = createInitialState(4);
+    startOrganiser(s);
+    const old = JSON.parse(serialize(s, 5)) as { game: Record<string, any> };
+    delete old.game.slots;
+    delete old.game.roomId;
+    delete old.game.adUses;
+    delete old.game.stats.spentSlots;
+    for (const j of old.game.board) delete j.colourId;
+    delete old.game.printers[0].print.filamentUsed;
+    delete old.game.printers[0].print.job.colourId;
+    const parsed = parseSave(JSON.stringify({ ...old, version: 1 }));
+    expect(parsed).not.toBeNull();
+    const g = parsed!.game;
+    expect(g.slots).toBe(1);
+    expect(g.roomId).toBe('bedroom');
+    expect(g.adUses).toEqual({});
+    expect(g.printers[0]!.print!.filamentUsed).toBe(0.15);
+    expect(g.board.every((j) => typeof j.colourId === 'string')).toBe(true);
   });
 });

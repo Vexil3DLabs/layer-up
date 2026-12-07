@@ -1,12 +1,15 @@
 import {
+  AD_PLACEMENTS,
   FAILURE,
   JOB_TYPES,
+  MAINTENANCE,
   MATERIALS,
   PRINTERS,
   REPUTATION,
+  ROOMS,
+  SLOT_COST_GROWTH,
   WEAR,
-  MAINTENANCE,
-  tierDef,
+  type AdPlacementId,
   type MaterialId,
   type PrinterModelId,
 } from '../data';
@@ -52,23 +55,41 @@ export function assignBlockReason(
   return null;
 }
 
+/**
+ * Why nobody can start this job right now, as one short sentence, or null if some printer can.
+ * A real problem (needs filament, needs repair) wins over "everything is busy".
+ */
+export function jobBlockReason(state: GameState, job: BoardJob): string | null {
+  const reasons = state.printers.map((p) => assignBlockReason(state, job, p));
+  if (reasons.some((r) => r === null)) return null;
+  const real = reasons.find((r) => r !== null && r !== 'Printer is busy');
+  return real ?? 'All printers are busy right now';
+}
+
 /** Idle printers that can take this job right now. */
 export function eligiblePrinters(state: GameState, job: BoardJob): PrinterState[] {
   return state.printers.filter((p) => assignBlockReason(state, job, p) === null);
 }
 
-/** Start (or restart) an attempt: uses filament, rolls whether this attempt will fail. */
-function beginAttempt(state: GameState, printer: PrinterState, job: BoardJob, attempts: number): void {
+/** Start (or restart) an attempt: takes filament (unless free), rolls whether this attempt will fail. */
+function beginAttempt(
+  state: GameState,
+  printer: PrinterState,
+  job: BoardJob,
+  attempts: number,
+  free = false,
+): void {
   const type = JOB_TYPES[job.typeId];
   const material = MATERIALS[type.material];
   const model = modelOf(printer);
   const duration = printSeconds(type, model);
 
-  state.filamentKg[type.material] -= type.kg;
+  const filamentUsed = free ? 0 : type.kg;
+  state.filamentKg[type.material] -= filamentUsed;
   const willFail = rand(state) < failChance(model, material, printer.wear);
   const failAt = willFail ? duration * randRange(state, FAILURE.POINT_MIN, FAILURE.POINT_MAX) : null;
 
-  printer.print = { job, duration, elapsed: 0, failAt, failReason: null, attempts };
+  printer.print = { job, duration, elapsed: 0, failAt, failReason: null, attempts, filamentUsed };
   printer.status = 'printing';
 }
 
@@ -127,6 +148,59 @@ export function retryJob(state: GameState, printerId: number): ActionResult {
   return OK;
 }
 
+// ---------- Rewarded ads (the ad itself is shown by AdService; these apply the reward) ----------
+
+/** How many uses of this ad placement are left today. Infinity if the placement has no cap. */
+export function adUsesLeft(state: GameState, placement: AdPlacementId, day: number): number {
+  const cap = AD_PLACEMENTS[placement].dailyCap;
+  if (cap === null) return Infinity;
+  const use = state.adUses[placement];
+  const used = use && use.day === day ? use.count : 0;
+  return Math.max(0, cap - used);
+}
+
+function spendAdUse(state: GameState, placement: AdPlacementId, day: number): void {
+  const use = state.adUses[placement];
+  if (use && use.day === day) use.count += 1;
+  else state.adUses[placement] = { day, count: 1 };
+}
+
+/** Why a free (ad) retry cannot happen right now, or null if it can. */
+export function freeRetryBlockReason(
+  state: GameState,
+  printerId: number,
+  day: number,
+): string | null {
+  const printer = findPrinter(state, printerId);
+  if (!printer || printer.status !== 'failed' || !printer.print) return 'Nothing to retry';
+  const blocked = printerBlockReason(printer);
+  if (blocked) return blocked;
+  if (adUsesLeft(state, 'failedRetry', day) <= 0) return 'No free retries left today';
+  return null;
+}
+
+/** Reward for watching an ad after a failed print: retry with no filament used. */
+export function freeRetryJob(state: GameState, printerId: number, day: number): ActionResult {
+  const reason = freeRetryBlockReason(state, printerId, day);
+  if (reason) return fail(reason);
+  const printer = findPrinter(state, printerId)!;
+  const { job, attempts } = printer.print!;
+  spendAdUse(state, 'failedRetry', day);
+  state.stats.adRetries += 1;
+  beginAttempt(state, printer, job, attempts + 1, true);
+  return OK;
+}
+
+/** Reward for watching an ad on the offline summary: extra cash equal to what was earned away. */
+export function grantOfflineBonus(state: GameState, amount: number): ActionResult {
+  const bonus = round2(Math.max(0, amount));
+  if (bonus <= 0) return fail('Nothing to double');
+  state.cash += bonus;
+  state.stats.earned += bonus;
+  state.stats.adBonus += bonus;
+  return { ok: true, amount: bonus };
+}
+
 /** Give up on a failed print: the customer is refunded and reputation drops. */
 export function refundJob(state: GameState, printerId: number): ActionResult {
   const printer = findPrinter(state, printerId);
@@ -156,6 +230,8 @@ export function servicePrinter(state: GameState, printerId: number): ActionResul
   return OK;
 }
 
+// ---------- Shop ----------
+
 export function buyFilament(state: GameState, material: MaterialId, kg: number): ActionResult {
   const cost = round2(MATERIALS[material].costPerKg * kg);
   if (state.cash < cost) return fail('Not enough cash');
@@ -165,14 +241,39 @@ export function buyFilament(state: GameState, material: MaterialId, kg: number):
   return OK;
 }
 
+/** Slots (desks) in the room with no printer on them. */
 export function printerSlotsFree(state: GameState): number {
-  return tierDef(state.tier).printerSlots - state.printers.length;
+  return state.slots - state.printers.length;
+}
+
+/** Cost of the next slot: slotBaseCost × 1.6^(slots bought so far beyond the start). */
+export function nextSlotCost(state: GameState): number {
+  const room = ROOMS[state.roomId];
+  return round2(room.slotBaseCost * Math.pow(SLOT_COST_GROWTH, state.slots - room.slotsStart));
+}
+
+export function buySlotBlockReason(state: GameState): string | null {
+  const room = ROOMS[state.roomId];
+  if (state.slots >= room.slotsMax) return `The ${room.name} is full`;
+  if (state.cash < nextSlotCost(state)) return 'Not enough cash';
+  return null;
+}
+
+/** Buy another desk (slot) in the current room. */
+export function buySlot(state: GameState): ActionResult {
+  const reason = buySlotBlockReason(state);
+  if (reason) return fail(reason);
+  const cost = nextSlotCost(state);
+  state.cash -= cost;
+  state.stats.spentSlots += cost;
+  state.slots += 1;
+  return OK;
 }
 
 export function buyPrinterBlockReason(state: GameState, modelId: PrinterModelId): string | null {
   const model = PRINTERS[modelId];
   if (model.tier > state.tier) return 'Not unlocked yet';
-  if (printerSlotsFree(state) <= 0) return 'No free printer slot';
+  if (printerSlotsFree(state) <= 0) return 'No free desk — buy a desk first';
   if (state.cash < model.price) return 'Not enough cash';
   return null;
 }

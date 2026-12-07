@@ -1,22 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AD_PLACEMENTS,
   JOB_BOARD,
   JOB_TYPES,
   MAINTENANCE,
   MATERIALS,
   PRINTERS,
   REPUTATION,
+  ROOMS,
+  SLOT_COST_GROWTH,
   START,
   TIME,
   WEAR,
 } from '../src/data';
 import {
+  adUsesLeft,
   assignJob,
   buyFilament,
   buyPrinter,
+  buySlot,
   collectJob,
   createInitialState,
   failChance,
+  freeRetryJob,
+  grantOfflineBonus,
+  nextSlotCost,
   printSeconds,
   refundJob,
   reputationMultiplier,
@@ -33,6 +41,7 @@ function addJob(state: GameState, typeId: 'keychain' | 'organiser' = 'keychain',
     id: state.nextId++,
     typeId,
     customer: 'Test',
+    colourId: 'orange',
     payout,
     expiresAt: state.clock + 100000,
   };
@@ -56,6 +65,8 @@ describe('initial state', () => {
     expect(s.reputation).toBe(2);
     expect(s.printers).toHaveLength(1);
     expect(s.printers[0]!.modelId).toBe('nib');
+    expect(s.roomId).toBe('bedroom');
+    expect(s.slots).toBe(1);
     expect(s.filamentKg.pla).toBe(1);
     expect(s.board.length).toBeGreaterThanOrEqual(JOB_BOARD.MIN_JOBS);
     expect(s.board.length).toBeLessThanOrEqual(JOB_BOARD.MAX_JOBS);
@@ -272,15 +283,31 @@ describe('shop', () => {
     expect(s.cash).toBeCloseTo(250 - 5 * MATERIALS.pla.costPerKg);
   });
 
-  it('buys a second printer, then the Garage is full (2 slots)', () => {
+  it('needs a desk (slot) before a second printer, then the Bedroom is full (2 slots)', () => {
     const s = createInitialState(1);
     s.cash = 1000;
+    // Bedroom starts with 1 slot, taken by the Nib.
+    expect(buyPrinter(s, 'nib').ok).toBe(false);
+    expect(nextSlotCost(s)).toBe(ROOMS.bedroom.slotBaseCost);
+    expect(buySlot(s).ok).toBe(true);
+    expect(s.slots).toBe(2);
+    expect(s.cash).toBe(1000 - ROOMS.bedroom.slotBaseCost);
     expect(buyPrinter(s, 'nib').ok).toBe(true);
     expect(s.printers).toHaveLength(2);
-    expect(s.cash).toBe(800);
-    const again = buyPrinter(s, 'nibPlus');
-    expect(again.ok).toBe(false);
+    // Bedroom max is 2 slots.
+    expect(buySlot(s).ok).toBe(false);
+    expect(buyPrinter(s, 'nibPlus').ok).toBe(false);
     expect(s.printers).toHaveLength(2);
+  });
+
+  it('slot cost grows 1.6× per extra slot bought', () => {
+    const s = createInitialState(1);
+    const base = ROOMS.bedroom.slotBaseCost;
+    expect(nextSlotCost(s)).toBeCloseTo(base);
+    s.slots = 2; // pretend a bigger room, as the Garage will have
+    expect(nextSlotCost(s)).toBeCloseTo(base * SLOT_COST_GROWTH);
+    s.slots = 3;
+    expect(nextSlotCost(s)).toBeCloseTo(base * SLOT_COST_GROWTH ** 2);
   });
 
   it('blocks purchases without cash (including when cash is negative)', () => {
@@ -289,5 +316,83 @@ describe('shop', () => {
     expect(buyPrinter(s, 'nib').ok).toBe(false);
     s.cash = -5;
     expect(buyFilament(s, 'pla', 1).ok).toBe(false);
+  });
+});
+
+describe('rewarded-ad free retry', () => {
+  function failedPrinter() {
+    const s = createInitialState(1);
+    const { printer } = startPrint(s, 'organiser');
+    printer.print!.failAt = 1;
+    tick(s, 10);
+    expect(printer.status).toBe('failed');
+    return { s, printer };
+  }
+
+  it('retries without using any filament', () => {
+    const { s, printer } = failedPrinter();
+    const stock = s.filamentKg.pla;
+    expect(freeRetryJob(s, printer.id, 100).ok).toBe(true);
+    expect(printer.status).toBe('printing');
+    expect(printer.print!.filamentUsed).toBe(0);
+    expect(s.filamentKg.pla).toBeCloseTo(stock);
+    expect(s.stats.adRetries).toBe(1);
+  });
+
+  it('works even with no filament left, and a free attempt that fails loses nothing', () => {
+    const { s, printer } = failedPrinter();
+    s.filamentKg.pla = 0;
+    expect(freeRetryJob(s, printer.id, 100).ok).toBe(true);
+    printer.print!.failAt = 2;
+    tick(s, 10);
+    expect(printer.status).toBe('failed');
+    expect(s.filamentKg.pla).toBeCloseTo(0);
+  });
+
+  it('is capped at 5 per day and resets the next day', () => {
+    const s = createInitialState(1);
+    expect(AD_PLACEMENTS.failedRetry.dailyCap).toBe(5);
+    for (let i = 0; i < 5; i++) {
+      s.filamentKg.pla = 10;
+      const p = s.printers[0]!;
+      p.status = 'idle';
+      p.print = null;
+      const job = addJob(s, 'keychain');
+      assignJob(s, job.id, p.id);
+      p.print!.failAt = 0.5;
+      tick(s, 10);
+      expect(freeRetryJob(s, p.id, 7).ok).toBe(true);
+    }
+    expect(adUsesLeft(s, 'failedRetry', 7)).toBe(0);
+    const p = s.printers[0]!;
+    p.print!.failAt = 0.5;
+    tick(s, 10);
+    expect(p.status).toBe('failed');
+    const blocked = freeRetryJob(s, p.id, 7);
+    expect(blocked.ok).toBe(false);
+    expect(adUsesLeft(s, 'failedRetry', 8)).toBe(5);
+    expect(freeRetryJob(s, p.id, 8).ok).toBe(true);
+  });
+
+  it('offline bonus adds extra cash and is tracked', () => {
+    const s = createInitialState(1);
+    const cash = s.cash;
+    const res = grantOfflineBonus(s, 40);
+    expect(res.ok).toBe(true);
+    expect(s.cash).toBeCloseTo(cash + 40);
+    expect(s.stats.adBonus).toBeCloseTo(40);
+    expect(grantOfflineBonus(s, 0).ok).toBe(false);
+  });
+});
+
+describe('job colours', () => {
+  it('every job asks for one of the 3 PLA colours', () => {
+    expect(MATERIALS.pla.colours).toHaveLength(3);
+    const s = createInitialState(11);
+    const ids = new Set(MATERIALS.pla.colours.map((c) => c.id));
+    for (let i = 0; i < 40; i++) {
+      tick(s, 5);
+      for (const job of s.board) expect(ids.has(job.colourId)).toBe(true);
+    }
   });
 });

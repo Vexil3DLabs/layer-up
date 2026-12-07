@@ -1,49 +1,43 @@
-import { JOB_TYPES, MATERIALS, PRINTERS, WEAR } from '../../data';
-import {
-  assignBlockReason,
-  assignJob,
-  printSeconds,
-  type BoardJob,
-  type GameState,
-} from '../../engine';
-import { duration, kg, money } from '../format';
+import { JOB_TYPES, MATERIALS, PRINTERS, colourOf } from '../../data';
+import { assignBlockReason, jobBlockReason, printSeconds, type BoardJob, type GameState } from '../../engine';
+import { duration, kg, money } from '../../format';
+import { cssHex } from '../components/JobCard';
 import { useStore } from '../store';
 
 function JobCard({ job, game }: { job: BoardJob; game: GameState }) {
-  const act = useStore((s) => s.act);
+  const start = useStore((s) => s.start);
   const setTab = useStore((s) => s.setTab);
   const type = JOB_TYPES[job.typeId];
   const material = MATERIALS[type.material];
+  const colour = colourOf(type.material, job.colourId);
   const filamentCost = type.kg * material.costPerKg;
   const timeLeft = Math.max(0, job.expiresAt - game.clock);
 
-  const options = game.printers.map((p, i) => ({
-    printer: p,
-    index: i,
-    reason: assignBlockReason(game, job, p),
-    seconds: printSeconds(type, PRINTERS[p.modelId]),
-  }));
-  const startable = options.filter((o) => o.reason === null);
-  // Most useful explanation when nothing can start: anything other than "busy" wins.
-  const blocker = options.find((o) => o.reason && o.reason !== 'Printer is busy')?.reason;
-  const needFilament = options.some((o) => o.reason?.startsWith('Need'));
+  const startable = game.printers
+    .map((p, i) => ({ printer: p, index: i, seconds: printSeconds(type, PRINTERS[p.modelId]) }))
+    .filter((o) => assignBlockReason(game, job, o.printer) === null);
+  const blocker = jobBlockReason(game, job);
 
   return (
     <section className="card job">
       <div className="row between">
-        <div>
-          <div className="title">{type.name}</div>
-          <div className="muted small">for {job.customer}</div>
+        <div className="row">
+          <span className="swatch big" style={{ background: cssHex(colour.hex) }} aria-hidden="true" />
+          <div>
+            <div className="title">{type.name}</div>
+            <div className="muted small">
+              for {job.customer} · {colour.name}
+            </div>
+          </div>
         </div>
         <div className="payout">{money(job.payout)}</div>
       </div>
       <div className="row wrap small">
         <span className="pill">{material.name}</span>
-        <span className="pill">Size {type.size}</span>
         <span className="pill">{kg(type.kg)} filament</span>
         <span className="pill">Profit ≈ {money(job.payout - filamentCost)}</span>
+        <span className="pill">Leaves in {duration(timeLeft)}</span>
       </div>
-      <div className="small muted">Leaves the board in {duration(timeLeft)}</div>
 
       {startable.length > 0 ? (
         <div className="row wrap">
@@ -52,15 +46,8 @@ function JobCard({ job, game }: { job: BoardJob; game: GameState }) {
               key={o.printer.id}
               className="btn primary grow"
               onClick={() => {
-                const res = act((g) => assignJob(g, job.id, o.printer.id), () => 'Printing started');
-                if (res.ok) {
-                  // Stay on the board if another printer is still free; otherwise show the progress bar.
-                  const g = useStore.getState().game;
-                  const anotherFree = g.printers.some(
-                    (p) => p.status === 'idle' && p.serviceRemaining === 0 && p.wear < WEAR.MAX,
-                  );
-                  if (!anotherFree) useStore.getState().setTab('floor');
-                }
+                const res = start(job.id, o.printer.id);
+                if (res.ok) setTab('floor'); // go watch it print
               }}
             >
               Print on {PRINTERS[o.printer.modelId].name} #{o.index + 1} · {duration(o.seconds)}
@@ -69,8 +56,8 @@ function JobCard({ job, game }: { job: BoardJob; game: GameState }) {
         </div>
       ) : (
         <div className="row">
-          <span className="grow small blocked">{blocker ?? 'All printers are busy right now.'}</span>
-          {needFilament && (
+          <span className="grow small blocked">{blocker}</span>
+          {blocker?.startsWith('Need') && (
             <button className="btn ghost" onClick={() => setTab('shop')}>
               Shop
             </button>
@@ -84,11 +71,12 @@ function JobCard({ job, game }: { job: BoardJob; game: GameState }) {
 export function JobBoard() {
   const game = useStore((s) => s.game);
   return (
-    <div className="screen">
-      <p className="hint">Tap “Print on…” to start a job. New jobs keep arriving; old ones leave the board.</p>
+    <div className="screen scroll">
+      <p className="hint">Customers post jobs here. Old jobs leave the board, new ones keep arriving.</p>
       {game.board.map((job) => (
         <JobCard key={job.id} job={job} game={game} />
       ))}
+      {game.board.length === 0 && <p className="muted">New jobs are on the way…</p>}
     </div>
   );
 }

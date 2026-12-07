@@ -1,4 +1,82 @@
-## Milestone 1 — Vertical slice (Garage, one printer) — 2026-11-08
+## Milestone 1 — Vertical slice: the bedroom — 2026-12-07
+Status: done
+
+Built:
+- **Animated bedroom (PixiJS)** in the top part of the screen: bed, rug, desk, window with a real-time sky (day, sunset, night with moon and stars), wall clock showing the real time, a poster. All art is drawn in code via the asset manifest (`src/render/assets.ts`).
+- **Printer on the desk with every state** from `GAME_DESIGN.md` §3.2:
+  - Idle: "z z z" bubble.
+  - Printing: the head sweeps, the bed slides, the spool turns, the part builds up from the bottom with a bright layer line, and a countdown bubble shows. All of it is worked out from job progress, never from separate timers.
+  - Done: green glow, bounce and payout bubble.
+  - Failed: spaghetti in the job's colour, smoke puffs, red light, "Failed! Tap".
+  - Worn (wear 60+): amber light, a shake and a wrench bubble.
+  - Servicing: wrench countdown.
+- **Job Board drawer** under the room: 3–5 swipeable job cards (part name, filament colour, pay, print time, "leaves in" timer). Tap a card:
+  - If one printer is free, it starts at once.
+  - If several are free, they glow and you tap the one to use.
+  - If none is free, a short message says why (busy, no filament…).
+  - A one-line hint above the cards always tells you what to do next.
+- **Tap a finished printer** → coins fly and "+$" floats up. "Collect all" appears when two or more are done.
+- **Printer sheet** (tap any other printer):
+  - Idle: pick a job.
+  - Printing: progress.
+  - Failed: **▶ Watch ad · free retry** (5 a day, fake 2-second test ad), Retry (uses more filament) or Refund (−0.25★).
+  - Always: wear bar, fail chance and Maintain/Repair.
+- **Second desk and printer:** a faded desk with "+ Desk $180" sits next to yours. Tap it to buy it and it drops in. Tap the empty desk to go to the Shop. A new printer arrives in a box that wobbles, opens and throws confetti.
+- **Shop**: filament 1 kg / 5 kg, desks, Nib ($200) and Nib Plus ($350), a "Coming next: Garage" goal card, and Reset.
+- **Jobs tab**: the full job list with a "Print on…" button per free printer.
+- **Offline**:
+  - Printers finish their current print while you are away (up to 2 hours) but never start new ones.
+  - On return, a "Welcome back!" screen shows how long you were gone, prints finished/failed and the cash waiting.
+  - Two buttons: **Collect** or **▶ Watch ad · collect double**.
+- **Ads and purchases behind interfaces**: `AdService` / `StoreService` with fake versions for the web build (the fake ad is a 2-second "TEST AD" screen). Real AdMob/RevenueCat come in Milestone 5. Interstitials are off (`interstitialsEnabled: false`).
+- **Data**: Nib, Nib Plus, PLA in Signal orange / Mint / Sky blue, Keychain batch and Desk organiser, Bedroom (1 → 2 slots), ad placements with daily caps, IAP product list (not sold yet).
+- **Save**: schema v1 in `localStorage`, autosaves every 5 s and when you leave. Older saves from the first pass still load (missing fields are filled in).
+- **Tests: 50 passing**:
+  - Tick, job completion, failure roll and statistics, wear, maintenance and repair.
+  - Desks and slot cost, free ad retry and its daily cap, offline bonus.
+  - Offline catch-up (2 h cap, summary), save/load round trip.
+  - Fake ad/store services, and the animation maths.
+- **Checked in the preview at 390 × 844 and 360 × 740:**
+  - Job → print → collect.
+  - Buying a desk, then a printer (unboxing).
+  - Failed print → ad retry.
+  - A 3-hour absence → summary → ad double.
+  - Job selection with two free printers.
+  - No console errors.
+
+Sim results (`npm run sim`, 20 seeds per bot; before → after tuning the desk price from $120 to $180):
+| Bot | 2nd printer (target ~3 min, 1.5–4.5 ok) | Garage goal $1,500 + 40 jobs (target ~20 min, 10–30 ok) |
+|---|---|---|
+| Greedy upgrader | 1.6 → **2.8 min** PASS | 15.6 → **16.7 min** PASS |
+| Cautious saver | 6.0 → **3.6 min** PASS (it now buys the Nib) | 16.1 → **14.7 min** PASS |
+| Ad watcher | 2.3 → **3.3 min** PASS | 16.1 → **17.1 min** PASS |
+| No ads, no IAP | 2.3 → **3.3 min** PASS | 16.1 → **17.3 min** PASS |
+- Longest stall with no growth: 1.3 min (limit 10). No runaway minutes.
+- Failure rate: 24% (greedy, never maintains) vs 16% (cautious, maintains at 40 wear). Maintenance pays off.
+- Printer time: 69–84% printing, 12–30% waiting to be collected (bots tap every 4–6 s; the jobs are only 6–18 s long).
+- Profit per job: Keychain ≈ $8.3 (≈ $83 per print-minute), Desk organiser ≈ $23.5 (≈ $78 per print-minute). Both are worth doing.
+- **Ad watcher vs no-ads: 1.05× faster** (target 1.5–2.5×). Not enforced yet: Milestone 1 only has the two small ad rewards (free retry, double offline). The bigger ad boosts arrive in Milestone 4 and must close this gap.
+- Resale value, rooms 3+ and prestige are not built yet, so they are not measured.
+
+Test on phone:
+1. Open **https://vexil3dlabs.github.io/layer-up/** on your phone (it updates a minute or two after I push). Your old save from the first version carries over. To start fresh: Shop → Reset game.
+2. Optional: tap Share → **Add to Home Screen** so it opens full-screen like an app.
+3. Play 10 minutes. Things to try:
+   - Tap a job card under the room and watch the printer print it. Tap the printer when it glows to collect.
+   - Buy the second desk (tap the faded desk), then a printer for it, and watch the box open.
+   - When a print fails (about 1 in 8), tap the smoking printer and try the free-retry ad.
+   - Let the wear bar go past 60 and see the printer start to shake. Then tap it and Maintain.
+   - Close the browser for 10+ minutes with both printers busy, then come back for the "Welcome back!" screen.
+4. Local Wi-Fi alternative (only needed if the link is down): in a new terminal run `npm run dev -- --host` in the project folder and open the `Network:` address (e.g. `http://192.168.68.105:5173`) on your phone.
+
+Needs Riaan:
+- Play it and write your thoughts in `FEEDBACK.md` under "After milestone 1". Most useful: Is watching the printer satisfying? Is it clear what to tap? Does the second printer come too fast or too slow?
+- The GitHub repo is **public** (free Pages needs that), so `GAME_DESIGN.md` and the business plan details in it are visible to anyone. Say if you'd rather pay for a private repo or host the test link elsewhere.
+- Still open from before: move the project out of OneDrive (thousands of `node_modules` files sync slowly), and do a quick web search of the fictional brand names before any store listing.
+
+## Earlier first pass — Vertical slice (Garage, one printer, text UI, old plan) — 2026-11-08
+Superseded by the entry above after the design docs were rewritten. Kept for history.
+
 Status: done
 
 Built:

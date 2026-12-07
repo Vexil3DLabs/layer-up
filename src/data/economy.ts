@@ -3,6 +3,8 @@ export const CONFIG = {
   currencySymbol: '$',
   /** Hidden sponsor hook (GAME_DESIGN §5). Off by default. No partner content is built. */
   partnerBrand: null as string | null,
+  /** Forced ads. Off by default (GAME_DESIGN §13.2); only rewarded ads exist unless this is switched on. */
+  interstitialsEnabled: false,
 } as const;
 
 export const START = {

@@ -1,6 +1,6 @@
-import { JOB_BOARD, JOB_TYPES, MATERIALS, TIME, WEAR } from '../data';
+import { JOB_BOARD, JOB_TYPES, MATERIALS, TIME, WEAR, type JobTypeId } from '../data';
 import { jobStats, spawnJob } from './state';
-import { modelOf, wearPerSecond } from './formulas';
+import { modelOf, round2, wearPerSecond } from './formulas';
 import type { GameState, PrinterState } from './types';
 
 /**
@@ -63,8 +63,8 @@ function stepPrint(state: GameState, printer: PrinterState, dt: number): void {
     print.failReason = tEnd === tFail ? 'random' : 'breakdown';
     if (print.failReason === 'breakdown') printer.wear = WEAR.MAX;
     const usedFraction = Math.min(1, print.elapsed / print.duration);
-    const lostKg = type.kg * usedFraction;
-    state.filamentKg[type.material] += type.kg - lostKg;
+    const lostKg = print.filamentUsed * usedFraction;
+    state.filamentKg[type.material] += print.filamentUsed - lostKg;
     const lostCost = lostKg * material.costPerKg;
     state.stats.printFailures += 1;
     jobStats(state, typeId).failures += 1;
@@ -77,7 +77,7 @@ function stepPrint(state: GameState, printer: PrinterState, dt: number): void {
   print.elapsed = print.duration;
   printer.status = 'done';
   state.stats.printsFinished += 1;
-  jobStats(state, typeId).filamentCost += type.kg * material.costPerKg;
+  jobStats(state, typeId).filamentCost += print.filamentUsed * material.costPerKg;
 }
 
 function stepBoard(state: GameState, dt: number): void {
@@ -92,25 +92,52 @@ function stepBoard(state: GameState, dt: number): void {
 }
 
 export interface AwaySummary {
+  /** Game seconds simulated (after the offline cap). */
   seconds: number;
+  /** Real seconds the player was away, before the cap. */
+  realSeconds: number;
+  /** True if the away time was longer than the offline cap and got cut. */
+  capped: boolean;
   /** Prints that finished while away. */
   finished: number;
   /** Prints that failed while away. */
   failed: number;
+  /** Total payout waiting to be collected from the prints that finished while away. */
+  payout: number;
+  /** One entry per finished print, for the summary list. */
+  jobs: Array<{ typeId: JobTypeId; payout: number }>;
 }
 
 /**
- * Offline catch-up: simulate `elapsedSeconds` using the normal tick (capped at 24 h).
- * Printers finish their current job but never start a new one (no queue/automation yet).
+ * Offline catch-up: simulate `elapsedSeconds` using the normal tick, capped at `capSeconds`
+ * (2 hours to start). Printers finish their current job but never start a new one
+ * (no queue/automation yet), so finished prints are waiting to be collected.
  */
-export function catchUp(state: GameState, elapsedSeconds: number): AwaySummary {
-  const seconds = Math.min(Math.max(0, elapsedSeconds), TIME.OFFLINE_CAP_SECONDS);
+export function catchUp(
+  state: GameState,
+  elapsedSeconds: number,
+  capSeconds: number = TIME.OFFLINE_CAP_SECONDS,
+): AwaySummary {
+  const realSeconds = Math.max(0, elapsedSeconds);
+  const seconds = Math.min(realSeconds, capSeconds);
   const finished0 = state.stats.printsFinished;
   const failed0 = state.stats.printFailures;
+  const doneBefore = new Set(state.printers.filter((p) => p.status === 'done').map((p) => p.id));
   tick(state, seconds);
+
+  const jobs: AwaySummary['jobs'] = [];
+  for (const p of state.printers) {
+    if (p.status === 'done' && p.print && !doneBefore.has(p.id)) {
+      jobs.push({ typeId: p.print.job.typeId, payout: p.print.job.payout });
+    }
+  }
   return {
     seconds,
+    realSeconds,
+    capped: realSeconds > capSeconds,
     finished: state.stats.printsFinished - finished0,
     failed: state.stats.printFailures - failed0,
+    payout: round2(jobs.reduce((sum, j) => sum + j.payout, 0)),
+    jobs,
   };
 }

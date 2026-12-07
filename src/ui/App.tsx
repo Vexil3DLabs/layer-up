@@ -1,8 +1,12 @@
 import { useEffect } from 'react';
 import { TIME } from '../data';
+import { AdOverlay } from './components/AdOverlay';
 import { Header } from './components/Header';
+import { JobDrawer } from './components/JobDrawer';
+import { OfflineSummary } from './components/OfflineSummary';
+import { PrinterSheet } from './components/PrinterSheet';
+import { RoomView } from './components/RoomView';
 import { TabBar } from './components/TabBar';
-import { Floor } from './screens/Floor';
 import { JobBoard } from './screens/JobBoard';
 import { Shop } from './screens/Shop';
 import { useStore } from './store';
@@ -22,7 +26,7 @@ export function App() {
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
-      else advance(Date.now()); // returning to the tab = offline catch-up
+      else advance(Date.now()); // returning to the app = offline catch-up
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', flush);
@@ -37,17 +41,24 @@ export function App() {
   return (
     <div className="app">
       <Header />
-      <main>
-        {tab === 'floor' && <Floor />}
+      <main className="main">
+        {/* The room stays mounted (and paused) on other tabs so it never re-initialises. */}
+        <div className="floor" hidden={tab !== 'floor'}>
+          <RoomView active={tab === 'floor'} />
+          <JobDrawer />
+        </div>
         {tab === 'jobs' && <JobBoard />}
         {tab === 'shop' && <Shop />}
       </main>
+      <TabBar />
       {toast && (
         <div key={toast.id} className={`toast ${toast.kind}`} role="status">
           {toast.text}
         </div>
       )}
-      <TabBar />
+      <PrinterSheet />
+      <OfflineSummary />
+      <AdOverlay />
     </div>
   );
 }

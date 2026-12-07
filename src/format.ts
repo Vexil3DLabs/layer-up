@@ -1,4 +1,4 @@
-import { CONFIG } from '../data';
+import { CONFIG } from './data';
 
 /** Money: whole numbers from 100 up, cents below that. */
 export function money(n: number): string {
@@ -18,3 +18,6 @@ export function duration(seconds: number): string {
 
 export const kg = (n: number): string => `${n.toFixed(n < 10 ? 2 : 1)} kg`;
 export const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`;
+
+/** Whole-second countdown text for small labels, e.g. "12s". */
+export const secondsLabel = (seconds: number): string => `${Math.max(0, Math.ceil(seconds))}s`;
